@@ -26,6 +26,16 @@ python -m mach         # aplica migraciones y arranca el bot
 
 Para PostgreSQL: `pip install -e ".[postgres]"` y `DATABASE_URL=postgresql+asyncpg://…`.
 
+## Despliegue sin instalar nada (Railway, desde el navegador)
+
+1. Entrá a <https://railway.com> e iniciá sesión con tu cuenta de GitHub.
+2. **New Project → Deploy from GitHub repo →** `mach-bot-discord`. En *Settings → Source* elegí la rama de trabajo.
+3. En el proyecto: **+ Create → Database → PostgreSQL** (para que los datos de las partidas no se pierdan).
+4. En el servicio del bot, pestaña **Variables**:
+   * `DISCORD_TOKEN` = el token del bot
+   * `DATABASE_URL` = `${{Postgres.DATABASE_URL}}` (referencia a la base creada en el paso 3)
+5. Railway detecta el `Dockerfile`, construye y arranca el bot. Cada push a la rama lo vuelve a desplegar.
+
 ## Comandos
 
 | Comando | Quién | Qué hace |

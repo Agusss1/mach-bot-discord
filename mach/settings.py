@@ -28,12 +28,23 @@ def _int(name: str, default: int) -> int:
     return int(raw) if raw not in (None, "") else default
 
 
+def normalize_database_url(url: str) -> str:
+    """Los hostings (Railway, Render, Heroku…) entregan URLs `postgres://` o
+    `postgresql://`; SQLAlchemy async necesita el driver explícito."""
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+asyncpg://" + url[len(prefix):]
+    return url
+
+
 def load_settings() -> Settings:
     load_dotenv()
     dev_guild = os.getenv("DEV_GUILD_ID")
     return Settings(
         discord_token=os.getenv("DISCORD_TOKEN") or None,
-        database_url=os.getenv("DATABASE_URL", "sqlite+aiosqlite:///data/mach.db"),
+        database_url=normalize_database_url(
+            os.getenv("DATABASE_URL") or "sqlite+aiosqlite:///data/mach.db"
+        ),
         scheduler_interval_seconds=_int("SCHEDULER_INTERVAL_SECONDS", 30),
         max_catchup_ticks=_int("MAX_CATCHUP_TICKS", 3),
         max_consecutive_tick_failures=_int("MAX_CONSECUTIVE_TICK_FAILURES", 3),

@@ -64,3 +64,12 @@ def test_add_months_clamps():
     assert simtime.add_months(date(2000, 1, 31), 1) == date(2000, 2, 29)
     assert simtime.add_months(date(2001, 12, 15), 1) == date(2002, 1, 15)
     assert simtime.add_months(date(2001, 3, 31), -1) == date(2001, 2, 28)
+
+
+def test_normalize_database_url():
+    from mach.settings import normalize_database_url as n
+
+    assert n("postgres://u:p@h:5432/db") == "postgresql+asyncpg://u:p@h:5432/db"
+    assert n("postgresql://u:p@h/db") == "postgresql+asyncpg://u:p@h/db"
+    assert n("postgresql+asyncpg://u@h/db") == "postgresql+asyncpg://u@h/db"
+    assert n("sqlite+aiosqlite:///data/mach.db") == "sqlite+aiosqlite:///data/mach.db"
