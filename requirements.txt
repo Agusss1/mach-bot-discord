@@ -1,0 +1,6 @@
+discord.py>=2.4,<3
+SQLAlchemy[asyncio]>=2.0,<3
+aiosqlite>=0.20
+alembic>=1.13
+python-dotenv>=1.0
+tzdata>=2024.1
