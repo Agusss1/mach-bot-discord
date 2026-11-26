@@ -41,7 +41,12 @@ def main() -> None:
         async with bot:
             await bot.start(settings.discord_token)
 
-    asyncio.run(runner())
+    import discord
+
+    try:
+        asyncio.run(runner())
+    except discord.LoginFailure:
+        sys.exit("Discord rechazó el token (inválido o regenerado). Revisá DISCORD_TOKEN.")
 
 
 if __name__ == "__main__":
