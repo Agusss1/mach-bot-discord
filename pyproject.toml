@@ -27,3 +27,6 @@ include = ["mach*"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+
+[tool.setuptools.package-data]
+"mach.knowledge" = ["snapshot/*.jsonl.gz", "snapshot/manifest.json"]
