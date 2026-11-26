@@ -104,7 +104,46 @@ economía, diplomacia, elecciones, etc. serán sistemas independientes que se re
 Orden previsto: 100 movimientos militares → 200 reformas → 300 consecuencias programadas → 400 economía →
 … → 1000 crónica.
 
-## 6. Base de conocimientos histórica (diseño para la Etapa 3)
+## 6. Base de conocimientos histórica (implementada en la Etapa 3)
+
+### Estado actual
+
+| Fuente | Qué aporta | Registros | Estado |
+|---|---|---|---|
+| Banco Mundial (WDI) | 217 países con nombres en español; PIB, crecimiento, inflación, desempleo, comercio, estructura productiva, energía, demografía, superficie, infraestructura | ~120.000 | ✅ importada |
+| Banco Mundial (WGI) | Estabilidad política, efectividad del gobierno, estado de derecho, corrupción, calidad regulatoria, rendición de cuentas (0-100) | incl. arriba | ✅ importada |
+| SIPRI (vía Banco Mundial) | Gasto militar (US$, % PIB, % gasto público), 2000-2025 | incl. arriba | ✅ importada |
+| IISS (vía Banco Mundial) | Personal de las fuerzas armadas (serie hasta 2020) | incl. arriba | ✅ importada |
+| Wikidata | 2.771 mandatos de jefes de Estado y de Gobierno con fechas exactas | 2.771 | ✅ importada |
+| UCDP/PRIO ACD 26.1 | 150 conflictos armados 2000-2025, participantes e intensidad **por año** | 150 | ✅ importada |
+| FMI (WEO) | Deuda pública, resultado fiscal, cuenta corriente, proyecciones; Taiwán | — | ⚠️ importador listo; el sitio del FMI rechazó (403) las descargas desde el entorno de desarrollo. Ejecutar `python -m mach.knowledge import imf` desde otro equipo y regenerar el snapshot. |
+
+Pendiente de fuentes estructuradas abiertas: inventario de equipamiento militar (blindados, aviación,
+flota), tratados, sanciones y alianzas. Hasta que se incorporen, MACH informa *Sin datos*.
+
+### Funcionamiento
+
+* `mach/knowledge/importers/*`: un módulo por fuente. Cada importación reemplaza por completo los datos de
+  su fuente en una transacción (idempotente) y queda registrada en `kb_import_batches`. Si una fuente
+  falla, las demás continúan y se conservan los datos previos de la que falló.
+* `mach/knowledge/snapshot/`: copia versionada y comprimida (~2 MB) incluida en el repositorio. Al iniciar,
+  el bot la carga si la versión cambió, así funciona sin acceso a las APIs.
+* `KnowledgeBase` (consulta): `value(país, indicador, fecha)` devuelve el dato del período que contiene la
+  fecha o, si no existe, el último anterior marcado como desactualizado; **nunca** un dato posterior a la
+  fecha (sin anacronismos). Elige fuente por prioridad, prefiere datos confirmados a estimaciones y expone
+  las alternativas. Sin datos → `Unknown` explícito.
+* Conflictos: UCDP es anual y cubre hasta 2025. Para 2026 se muestran los conflictos activos al cierre de
+  2025 con un aviso explícito de que su continuidad no está confirmada.
+* Correspondencia de países UCDP (códigos Gleditsch-Ward) → ISO3: lista oficial de Gleditsch + nombres del
+  Banco Mundial + correspondencias explícitas documentadas en el código.
+
+```
+python -m mach.knowledge import all       # actualizar desde las fuentes oficiales
+python -m mach.knowledge export           # regenerar el snapshot del repositorio
+python -m mach.knowledge status
+```
+
+### Diseño de referencia
 
 Objetivo: datos **consultables, con procedencia y sin inventar**.
 
@@ -187,7 +226,7 @@ desgaste, tensión diplomática). No produce instrucciones tácticas reales.
 |---|---|---|
 | 1 | Diagnóstico y arquitectura | ✅ este documento |
 | 2 | Configuración de servidores, calendario simulado, ciclos, autonomía base, auditoría | ✅ implementada |
-| 3 | Base histórica 2000-2026, fuentes e importadores | pendiente |
+| 3 | Base histórica 2000-2026, fuentes e importadores | ✅ implementada (FMI pendiente de descarga) |
 | 4 | Motor de reformas | pendiente |
 | 5 | Motor de movimientos militares | pendiente |
 | 6 | Autonomía completa, aprobaciones, resultados en Discord | pendiente (base lista) |

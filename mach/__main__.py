@@ -35,6 +35,16 @@ def main() -> None:
 
     from mach.bot.client import MachBot
     from mach.db import Database
+    from mach.knowledge.snapshot import load_snapshot
+
+    async def load_knowledge() -> None:
+        db = Database(settings.database_url)
+        try:
+            await load_snapshot(db)  # solo carga si la versión cambió
+        finally:
+            await db.dispose()
+
+    asyncio.run(load_knowledge())
 
     async def runner() -> None:
         bot = MachBot(settings, Database(settings.database_url))

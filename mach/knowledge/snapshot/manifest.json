@@ -1,0 +1,76 @@
+{
+  "created_at": "2026-11-26T02:21:35.755079+00:00",
+  "tables": {
+    "kb_sources": 7,
+    "kb_indicators": 36,
+    "kb_countries": 217,
+    "kb_observations": 145328,
+    "kb_facts": 2921,
+    "kb_fact_countries": 3713
+  },
+  "imports": {
+    "worldbank": {
+      "source": "WB_WDI",
+      "finished_at": "2026-11-26T02:18:07.001938+00:00",
+      "details": {
+        "countries": 217,
+        "series": {
+          "NY.GDP.MKTP.CD": 5428,
+          "NY.GDP.PCAP.CD": 5428,
+          "NY.GDP.MKTP.KD.ZG": 5354,
+          "FP.CPI.TOTL.ZG": 4697,
+          "SL.UEM.TOTL.ZS": 4848,
+          "GC.REV.XGRT.GD.ZS": 3023,
+          "GC.XPN.TOTL.GD.ZS": 2888,
+          "NE.EXP.GNFS.CD": 4584,
+          "NE.IMP.GNFS.CD": 4584,
+          "NV.IND.TOTL.ZS": 5049,
+          "NV.IND.MANF.ZS": 4795,
+          "NY.GDP.TOTL.RT.ZS": 4535,
+          "NY.GDP.PETR.RT.ZS": 4271,
+          "EG.USE.PCAP.KG.OE": 3835,
+          "EG.IMP.CONS.ZS": 3369,
+          "EG.ELC.ACCS.ZS": 5350,
+          "MS.MIL.XPND.CD": 3979,
+          "MS.MIL.XPND.GD.ZS": 3964,
+          "MS.MIL.XPND.ZS": 3904,
+          "MS.MIL.TOTL.P1": 3473,
+          "MS.MIL.TOTL.TF.ZS": 3433,
+          "SP.POP.TOTL": 5642,
+          "SP.URB.TOTL.IN.ZS": 5642,
+          "AG.SRF.TOTL.K2": 5372,
+          "IS.RRS.TOTL.KM": 1656,
+          "IS.SHP.GOOD.TU": 2232,
+          "IS.AIR.DPRT": 3643,
+          "GOV_WGI_PV.SC": 5089,
+          "GOV_WGI_GE.SC": 5011,
+          "GOV_WGI_RL.SC": 5110,
+          "GOV_WGI_CC.SC": 5039,
+          "GOV_WGI_RQ.SC": 5010,
+          "GOV_WGI_VA.SC": 5091
+        }
+      }
+    },
+    "wikidata": {
+      "source": "WIKIDATA",
+      "finished_at": "2026-11-26T02:19:36.444921+00:00",
+      "details": {
+        "facts": {
+          "head_of_state": 1050,
+          "head_of_government": 1721
+        }
+      }
+    },
+    "ucdp": {
+      "source": "UCDP_ACD",
+      "finished_at": "2026-11-26T02:21:19.617952+00:00",
+      "details": {
+        "conflicts": 150,
+        "coverage_end_year": 2025,
+        "unmapped_gw_codes": [],
+        "gw_states_unmatched": 40
+      }
+    }
+  },
+  "version": "695244e75563498f"
+}

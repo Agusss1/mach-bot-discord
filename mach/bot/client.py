@@ -21,7 +21,7 @@ from mach.settings import Settings
 
 log = logging.getLogger(__name__)
 
-COGS = ("mach.bot.cogs.game", "mach.bot.cogs.time", "mach.bot.cogs.autonomy")
+COGS = ("mach.bot.cogs.game", "mach.bot.cogs.time", "mach.bot.cogs.autonomy", "mach.bot.cogs.knowledge")
 
 
 class DiscordNotifier:

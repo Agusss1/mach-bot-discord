@@ -4,8 +4,9 @@ MACH convierte cada servidor de Discord en una partida geopolítica independient
 el mundo (fecha histórica, velocidad, autonomía), los jugadores toman decisiones y MACH interpreta, evalúa,
 arbitra y resuelve.
 
-> Estado: **Etapas 1 y 2** — arquitectura, configuración de servidores, reloj de partida persistente,
-> sistema de actualizaciones (ciclos), autonomía por servidor y auditoría.
+> Estado: **Etapas 1 a 3** — arquitectura, configuración de servidores, reloj de partida persistente,
+> sistema de actualizaciones (ciclos), autonomía por servidor, auditoría y base histórica 2000-2026
+> (Banco Mundial, SIPRI, IISS, Wikidata, UCDP) consultable a la fecha de cada partida.
 > Ver [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md).
 
 ## Requisitos
@@ -50,6 +51,9 @@ Para PostgreSQL: `pip install -e ".[postgres]"` y `DATABASE_URL=postgresql+async
 | `/tiempo historial` | Todos | Últimas actualizaciones |
 | `/autonomia ver` · `configurar` | Todos / Admin | Autonomía por dominio en este servidor |
 | `/auditoria` | Battle Master | Registro de operaciones |
+| `/pais perfil` | Todos | Perfil histórico de un país a la fecha de la partida: economía, fuerzas armadas, gobierno, conflictos |
+| `/pais dato` | Todos | Un indicador con fuente, alternativas y evolución |
+| `/fuentes` | Todos | Fuentes de la base histórica y su estado |
 
 Administrador = permiso *Gestionar servidor* o el rol de administración configurado.
 

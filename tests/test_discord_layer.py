@@ -27,7 +27,9 @@ async def bot(db):
 async def test_command_tree_is_valid(bot):
     payloads = [c.to_dict(bot.tree) for c in bot.tree.get_commands()]
     names = {p["name"] for p in payloads}
-    assert {"partida", "tiempo", "autonomia", "auditoria"} <= names
+    assert {"partida", "tiempo", "autonomia", "auditoria", "pais", "fuentes"} <= names
+    pais = next(p for p in payloads if p["name"] == "pais")
+    assert {o["name"] for o in pais["options"]} == {"perfil", "dato"}
     for p in payloads:
         assert len(p["description"]) <= 100
         for opt in p.get("options", []):
