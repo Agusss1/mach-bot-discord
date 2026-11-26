@@ -1,0 +1,10 @@
+{
+  "name": "MACH",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12",
+  "postCreateCommand": "pip install -r requirements.txt",
+  "secrets": {
+    "DISCORD_TOKEN": {
+      "description": "Token del bot de Discord (Developer Portal → Bot → Reset Token)"
+    }
+  }
+}
