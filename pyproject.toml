@@ -1,0 +1,29 @@
+[project]
+name = "mach"
+version = "0.1.0"
+description = "MACH - Motor de simulación geopolítica para Discord"
+requires-python = ">=3.11"
+dependencies = [
+    "discord.py>=2.4,<3",
+    "SQLAlchemy[asyncio]>=2.0,<3",
+    "aiosqlite>=0.20",
+    "alembic>=1.13",
+    "python-dotenv>=1.0",
+    "tzdata>=2024.1",
+]
+
+[project.optional-dependencies]
+postgres = ["asyncpg>=0.29"]
+dev = ["pytest>=8", "pytest-asyncio>=0.23"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["mach*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
