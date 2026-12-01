@@ -1,4 +1,32 @@
-# MACH — Motor de simulación geopolítica para Discord
+# MACH — Seguridad para servidores de Discord
+
+`python main.py` inicia **MACH Seguridad**. El simulador geopolítico original sigue disponible con
+`python -m mach` (ver más abajo).
+
+## Qué protege
+
+| Módulo | Qué hace |
+|---|---|
+| **Anti-nuke** | Vigila el registro de auditoría. Si alguien (aunque sea admin) borra canales/roles, banea, crea webhooks o da permisos peligrosos por encima del límite, lo pone en cuarentena, lo expulsa o lo banea; revierte permisos peligrosos, expulsa bots agregados sin autorización y borra webhooks del atacante. |
+| **Anti-raid** | Detecta oleadas de ingresos: pausa invitaciones, sube la verificación y aísla o expulsa a quienes entran durante la incursión. Filtro de cuentas nuevas. Se levanta sola. |
+| **Anti-spam** | Flood, mensajes repetidos, menciones masivas, @everyone, mayúsculas, invitaciones y **phishing** (dominios que imitan a Discord/Steam, punycode, señuelos de "Nitro gratis", lista negra propia). Borra y aísla con sanciones crecientes. |
+| **Verificación** | Panel con botón y desafío para frenar cuentas automáticas. |
+| **Bloqueo / pánico** | `/bloqueo` por canal o todo el servidor; `/panico` bloquea todo y endurece el servidor. Restaura exactamente los permisos previos. |
+| **Moderación** | Advertir, aislar, expulsar, banear, desbanear, limpiar, historial y casos numerados. |
+| **Registros** | Mensajes borrados/editados, ingresos, salidas, roles, canales, baneos, y cada acción de MACH. |
+| **Auditoría** | `/seguridad auditoria` puntúa la configuración del servidor de 0 a 100 con recomendaciones. |
+
+## Puesta en marcha
+
+1. En el [Developer Portal](https://discord.com/developers/applications) → Bot → *Privileged Gateway Intents*: activá **SERVER MEMBERS** y **MESSAGE CONTENT**.
+2. Invitá el bot con permiso de **Administrador** (o: ver registro de auditoría, gestionar roles/canales/servidor/mensajes/webhooks, expulsar, banear, aislar).
+3. Subí el rol de MACH **lo más arriba posible** en la lista de roles.
+4. En Discord: `/seguridad setup` → `/seguridad auditoria`.
+5. El dueño agrega a sus administradores de confianza con `/confianza agregar` (quedan exentos del anti-nuke).
+
+---
+
+# MACH — Motor de simulación geopolítica (módulo anterior)
 
 MACH convierte cada servidor de Discord en una partida geopolítica independiente: el administrador configura
 el mundo (fecha histórica, velocidad, autonomía), los jugadores toman decisiones y MACH interpreta, evalúa,

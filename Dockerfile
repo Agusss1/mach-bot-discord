@@ -6,9 +6,11 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app
 COPY pyproject.toml README.md ./
 COPY mach ./mach
+COPY mach_seguridad ./mach_seguridad
+COPY main.py ./
 COPY migrations ./migrations
 COPY alembic.ini ./
 RUN pip install ".[postgres]"
 
 # El token y la base de datos se configuran como variables de entorno del hosting.
-CMD ["python", "-m", "mach"]
+CMD ["python", "main.py"]
