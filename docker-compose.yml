@@ -1,12 +1,18 @@
+# MACH en un VPS: cada vez que el contenedor arranca, instala la última versión de la rama.
 services:
   mach:
-    build:
-      context: https://github.com/agusss1/mach-bot-discord.git#technic/sweet-clarke-ibd512
+    image: python:3.12-slim
     container_name: mach
     restart: unless-stopped
+    working_dir: /app
     environment:
       DISCORD_TOKEN: ${DISCORD_TOKEN}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      PYTHONUNBUFFERED: "1"
+    command: >
+      sh -c "pip install --no-cache-dir --upgrade --force-reinstall
+      https://github.com/agusss1/mach-bot-discord/archive/refs/heads/technic/sweet-clarke-ibd512.zip
+      && python -m mach_seguridad"
     volumes:
       - mach_data:/app/data
 
