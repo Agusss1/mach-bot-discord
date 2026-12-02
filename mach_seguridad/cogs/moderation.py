@@ -41,7 +41,9 @@ class Moderation(commands.Cog):
         dur = f"{duration_s // 60} min" if duration_s else None
         e = ui.embed(f"Caso #{case.number} · {ACTION_ES[action]}", color=color, Usuario=ui.user_line(user),
                      Moderador=interaction.user.mention, Duración=dur, Motivo=reason or "Sin motivo")
-        await self.bot.log_event(interaction.guild, e)
+        pts = {"warn": ("advertencia", 15), "timeout": ("aislamiento", 20)}.get(action)
+        await self.bot.log_event(interaction.guild, e, kind=pts[0] if pts else f"mod_{action}", user_id=user.id,
+                                 points=pts[1] if pts else 0)
         if dm and isinstance(user, (discord.Member, discord.User)):
             try:
                 await user.send(embed=ui.embed(f"{ACTION_ES[action]} en {interaction.guild.name}", color=color,

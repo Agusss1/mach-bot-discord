@@ -12,6 +12,7 @@ from discord.ext import commands
 
 from mach_seguridad import config as cfgmod
 from mach_seguridad import db, ui
+from mach_seguridad.detection import intel
 from mach_seguridad.detection.captcha import CaptchaStore
 from mach_seguridad.detection.nuke import NukeMonitor
 from mach_seguridad.detection.raid import RaidMonitor
@@ -21,7 +22,9 @@ from mach_seguridad.detection.window import WindowCounter
 log = logging.getLogger("mach.seguridad")
 COGS = ["mach_seguridad.cogs.security", "mach_seguridad.cogs.moderation", "mach_seguridad.cogs.protection",
         "mach_seguridad.cogs.logs", "mach_seguridad.cogs.verification",
-        "mach_seguridad.cogs.help"]
+        "mach_seguridad.cogs.intel", "mach_seguridad.cogs.dashboard", "mach_seguridad.cogs.help"]
+DANGEROUS = ("administrator", "manage_guild", "manage_roles", "manage_channels", "manage_webhooks",
+             "ban_members", "kick_members", "mention_everyone", "moderate_members")
 
 
 class UserError(Exception):
@@ -43,6 +46,13 @@ class MachSecurity(commands.Bot):
         self.nukes = NukeMonitor()
         self.captchas = CaptchaStore()
         self.strikes = WindowCounter()
+        self.coordination = intel.Coordination()
+        self.multichannel = intel.MultiChannel()
+        self.joinwave = intel.JoinWave()
+        self.baseline = intel.ActivityBaseline()
+        self.webhook_rate = WindowCounter()
+        self.deleted_cache: dict[int, discord.abc.Snowflake] = {}  # canales/roles protegidos recién borrados
+        self._escalated: dict[tuple[int, int], int] = {}
         self._cfg: dict[int, dict] = {}
         self._trusted: dict[int, set[int]] = {}
         self.tree.on_error = self._on_app_error  # type: ignore[assignment]
@@ -111,17 +121,153 @@ class MachSecurity(commands.Bot):
 
     # ------------------------------------------------------------ registro
 
-    async def log_event(self, guild: discord.Guild, embed: discord.Embed, alert: bool = False) -> None:
-        cid = (await self.cfg(guild.id)).get("log_channel_id")
+    async def log_event(self, guild: discord.Guild, embed: discord.Embed, alert: bool = False, *,
+                        kind: str | None = None, user_id: int | None = None, points: int = 0) -> None:
+        """Escribe en el canal de registros. Con `kind`, además queda en el registro de eventos (y suma riesgo)."""
+        if kind:
+            await self.record(guild, kind, user_id, points, f"{embed.title or ''} · {embed.description or ''}"[:900])
+        cfg = await self.cfg(guild.id)
+        cid = cfg.get("log_channel_id")
         channel = guild.get_channel(cid) if cid else None
         if channel is None:
             return
         try:
-            content = "@here" if alert else None
+            content = None
+            if alert:
+                rid = cfg["alerts"].get("role_id")
+                content = f"<@&{rid}>" if rid and guild.get_role(rid) else "@here"
             await channel.send(content=content, embed=embed,
-                               allowed_mentions=discord.AllowedMentions(everyone=alert))
+                               allowed_mentions=discord.AllowedMentions(everyone=alert, roles=alert))
         except discord.HTTPException:
             log.warning("No pude escribir en el canal de registros de %s", guild.id)
+
+    # ------------------------------------------------------------ riesgo
+
+    async def record(self, guild: discord.Guild, kind: str, user_id: int | None = None, points: int = 0,
+                     detail: str | None = None) -> None:
+        async with self.db.session() as s:
+            await db.add_event(s, guild.id, kind, user_id, points, detail)
+        if points > 0 and user_id:
+            await self._check_risk(guild, user_id)
+
+    async def risk(self, guild_id: int, user_id: int) -> tuple[int, list[db.Event]]:
+        async with self.db.session() as s:
+            evs = await db.risk_events(s, guild_id, user_id)
+        now = discord.utils.utcnow()
+        score = intel.risk_score([(e.points, (now - e.created_at).total_seconds() / 3600) for e in evs])
+        return score, evs
+
+    async def _check_risk(self, guild: discord.Guild, user_id: int) -> None:
+        cfg = await self.cfg(guild.id)
+        ic = cfg["intel"]
+        if not ic["enabled"]:
+            return
+        score, evs = await self.risk(guild.id, user_id)
+        key = (guild.id, user_id)
+        level = 2 if score >= ic["critical_threshold"] else 1 if score >= ic["high_threshold"] else 0
+        if level <= self._escalated.get(key, 0):
+            if level == 0:
+                self._escalated.pop(key, None)
+            return
+        self._escalated[key] = level
+        member = guild.get_member(user_id)
+        if member is None or await self.is_trusted(guild, user_id) or not self.can_act_on(guild, member):
+            return
+        reasons = ", ".join(dict.fromkeys(e.kind for e in evs[:8]))
+        if level == 2:
+            result = await self.punish(guild, user_id, "quarantine", f"riesgo crítico ({score}/100)")
+            title, color = "🟥 RIESGO CRÍTICO", ui.RED
+        else:
+            removed = await self.revoke_dangerous(member, f"riesgo alto ({score}/100)")
+            result = f"Permisos peligrosos revocados: {removed}" if removed else "En observación (sin permisos peligrosos)"
+            title, color = "🟧 Riesgo alto", ui.ORANGE
+        await self.case(guild, "riesgo", user_id=user_id, automatic=True, reason=f"Riesgo {score}/100: {reasons}",
+                        details={"score": score, "result": result})
+        await self.log_event(guild, ui.embed(title, f"{member.mention} acumuló **{score}/100** de riesgo.", color,
+                                             Usuario=ui.user_line(member), Motivos=reasons, Acción=result),
+                             alert=level == 2)
+
+    async def revoke_dangerous(self, member: discord.Member, reason: str) -> str:
+        bad = [r for r in member.roles[1:] if not r.managed and r < member.guild.me.top_role
+               and any(getattr(r.permissions, p) for p in DANGEROUS)]
+        if not bad:
+            return ""
+        try:
+            await member.remove_roles(*bad, reason=f"MACH: {reason}")
+        except discord.HTTPException:
+            return ""
+        return ", ".join(r.name for r in bad)
+
+    # ------------------------------------------------------------ protocolos de emergencia
+
+    async def activate_protocol(self, guild: discord.Guild, level: int, reason: str, by: str = "automático") -> list[str]:
+        cfg = await self.cfg(guild.id)
+        pc = cfg["protocols"]
+        if level <= pc["active"]:
+            return []
+        actions = pc["levels"].get(str(level), [])
+        done: list[str] = []
+        if "modo_lento" in actions:
+            n = await self.slowmode(guild, 30)
+            done.append(f"Modo lento en {n} canales")
+        if "endurecer" in actions:
+            done += await self.harden_guild(guild, reason)
+        if "bloqueo" in actions:
+            done.append(f"Bloqueo en {await self.lockdown(guild, None, reason)} canales")
+        if "aislar_nuevos" in actions:
+            done.append("Todo el que entre será aislado")
+        pc["active"] = level
+        await self.save_cfg(guild.id, cfg)
+        await self.case(guild, "protocolo", automatic=by == "automático", reason=f"Nivel {level}: {reason}",
+                        details={"actions": done})
+        await self.log_event(guild, ui.embed(f"🚨 PROTOCOLO DE EMERGENCIA · NIVEL {level}",
+                                             f"Motivo: {reason}\nActivado por: {by}\n" + "\n".join(f"• {d}" for d in done) +
+                                             "\nSe desactiva con `/protocolo desactivar`.", ui.RED),
+                             alert="alerta" in actions, kind="protocolo")
+        return done
+
+    async def deactivate_protocol(self, guild: discord.Guild, by: str) -> bool:
+        cfg = await self.cfg(guild.id)
+        if not cfg["protocols"]["active"]:
+            return False
+        await self.slowmode(guild, None)
+        await self.unlock(guild)
+        if "hardened_at" in await self.state(guild.id):
+            await self.soften_guild(guild)
+        cfg["protocols"]["active"] = 0
+        await self.save_cfg(guild.id, cfg)
+        await self.log_event(guild, ui.embed("Protocolo desactivado", f"Por {by}. Se restauró todo.", ui.GREEN),
+                             kind="protocolo")
+        return True
+
+    async def slowmode(self, guild: discord.Guild, seconds: int | None) -> int:
+        """Pone modo lento guardando el valor previo; con None lo restaura."""
+        state = await self.state(guild.id)
+        prev: dict = state.setdefault("slowmode", {})
+        n = 0
+        if seconds is None:
+            for cid, old in list(prev.items()):
+                ch = guild.get_channel(int(cid))
+                if isinstance(ch, discord.TextChannel):
+                    try:
+                        await ch.edit(slowmode_delay=old, reason="MACH: fin del protocolo")
+                        n += 1
+                    except discord.HTTPException:
+                        pass
+            prev.clear()
+        else:
+            for ch in guild.text_channels:
+                if str(ch.id) in prev or ch.slowmode_delay >= seconds:
+                    continue
+                old = ch.slowmode_delay
+                try:
+                    await ch.edit(slowmode_delay=seconds, reason="MACH: protocolo de emergencia")
+                    prev[str(ch.id)] = old
+                    n += 1
+                except discord.HTTPException:
+                    pass
+        await self.save_state(guild.id, state)
+        return n
 
     async def case(self, guild: discord.Guild, action: str, **kw) -> db.Case:
         async with self.db.session() as s:

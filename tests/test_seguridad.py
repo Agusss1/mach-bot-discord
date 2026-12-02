@@ -144,7 +144,8 @@ async def test_command_tree(tmp_path):
     payloads = [c.to_dict(bot.tree) for c in bot.tree.get_commands()]
     names = {p["name"] for p in payloads}
     assert {"seguridad", "confianza", "bloqueo", "panico", "cuarentena-liberar", "advertir", "aislar", "desaislar",
-            "expulsar", "banear", "desbanear", "limpiar", "historial", "caso", "verificacion", "ayuda", "help"} <= names
+            "expulsar", "banear", "desbanear", "limpiar", "historial", "caso", "verificacion", "ayuda", "help",
+            "panel", "estadisticas", "eventos", "riesgo", "protocolo", "protegidos"} <= names
     for p in payloads:
         assert len(p["description"]) <= 100
         for o in p.get("options", []):
@@ -174,3 +175,82 @@ def test_help_pages_fit_discord():
     for key in PAGES:
         e = page(key)
         assert len(e.description) <= 4096 and len(e) <= 6000
+
+
+# ---------------------------------------------------------------- inteligencia
+
+from datetime import datetime, timedelta, timezone
+
+from mach_seguridad.detection import intel
+
+
+def test_risk_score_decay_and_levels():
+    assert intel.risk_score([(40, 0), (40, 0)]) == 80
+    assert intel.risk_score([(40, 12)]) == 20  # vida media 12 h
+    assert intel.risk_score([(100, 0), (100, 0)]) == 100
+    assert intel.risk_level(85)[0] == "crítico" and intel.risk_level(55)[0] == "alto"
+    assert intel.risk_level(30)[0] == "medio" and intel.risk_level(3)[0] == "bajo"
+
+
+def test_account_risk():
+    now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    bot = intel.account_risk(now - timedelta(hours=3), has_avatar=False, name="user48213", global_name=None, now=now)
+    real = intel.account_risk(now - timedelta(days=900), has_avatar=True, name="agustin", global_name="Agus", now=now)
+    assert bot.score >= 80 and bot.factors
+    assert real.score == 0
+
+
+def test_name_skeleton_and_wave():
+    assert intel.name_skeleton("Raider_123") == intel.name_skeleton("raider-987") == "raider"
+    w = intel.JoinWave()
+    for i in range(3):
+        assert len(w.add(1, i, f"raider{i}", now=float(i))) == i + 1
+    assert len(w.add(1, 9, "maria", now=4.0)) == 1
+
+
+def test_coordination():
+    c = intel.Coordination()
+    key = intel.normalize_text("FREE NITRO @everyone discord.gift/abc")
+    assert c.add(1, key, 1, (5, 1), 0, 30, 3) is None
+    assert c.add(1, key, 1, (5, 2), 1, 30, 3) is None  # misma cuenta no cuenta doble
+    assert c.add(1, key, 2, (5, 3), 2, 30, 3) is None
+    hits = c.add(1, key, 3, (6, 4), 3, 30, 3)
+    assert {u for u, _ in hits} == {1, 2, 3}
+    assert c.add(1, key, 4, (6, 5), 4, 30, 3) == [(4, (6, 5))]
+    assert c.add(2, key, 1, (7, 1), 4, 30, 3) is None  # otro servidor
+
+
+def test_multichannel():
+    m = intel.MultiChannel()
+    assert [m.add(1, 1, ch, float(ch)) for ch in range(4)] == [1, 2, 3, 4]
+    assert m.add(1, 1, 99, 100.0) == 1
+
+
+def test_activity_anomaly():
+    b = intel.ActivityBaseline(warmup=5)
+    t = 0.0
+    for minute in range(10):  # 5 mensajes por minuto
+        for i in range(5):
+            assert b.add(1, minute * 60 + i, 4.0, 40) is None
+    for i in range(100):  # pico de 100 mensajes en el minuto 10
+        b.add(1, 600 + i * 0.5, 4.0, 40)
+    spike = b.add(1, 660, 4.0, 40)
+    assert spike and spike[0] == 100
+
+
+async def test_events_and_stats(tmp_path):
+    d = db.Database(f"sqlite+aiosqlite:///{tmp_path / 'e.db'}")
+    await d.create_all()
+    async with d.session() as s:
+        await db.add_event(s, 1, "spam", 10, 10)
+        await db.add_event(s, 1, "phishing", 10, 40)
+        await db.add_event(s, 1, "admin", 20, 0, "/panel")
+        await db.add_event(s, 2, "spam", 10, 10)
+    async with d.session() as s:
+        assert await db.event_stats(s, 1, 1) == {"spam": 1, "phishing": 1, "admin": 1}
+        assert set((await db.risky_users(s, 1))) == {10}
+        assert len(await db.risk_events(s, 1, 10)) == 2
+        await db.reset_risk(s, 1, 10)
+    async with d.session() as s:
+        assert await db.risky_users(s, 1) == {}
+    await d.dispose()

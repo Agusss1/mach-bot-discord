@@ -27,6 +27,9 @@ PAGES: dict[str, tuple[str, str, str]] = {
         "**Anti-spam**: flood, mensajes repetidos, menciones masivas, @everyone, mayúsculas, invitaciones a "
         "otros servidores y **links de estafa** (dominios que imitan a Discord o Steam, \"Nitro gratis\"). "
         "Borra el mensaje y aísla con sanciones que van subiendo.\n\n"
+        "**Anti-bot**: puntúa cada cuenta que entra (edad, foto, nombre) y pone en cuarentena las que parecen "
+        "automatizadas. Avisa si entra un bot no verificado.\n\n"
+        "**Anti-webhook**: si un webhook spamea, menciona a todos o manda estafas, lo borra al instante.\n\n"
         "*El dueño, los usuarios de confianza y quienes pueden gestionar mensajes no reciben sanciones automáticas.*")),
     "config": ("⚙️", "Configuración", (
         "`/seguridad setup` · prepara canal de registros y rol de cuarentena\n"
@@ -56,7 +59,34 @@ PAGES: dict[str, tuple[str, str, str]] = {
         "`/panico activar:False` · lo deshace y deja los permisos **exactamente como estaban**.\n\n"
         "`/bloqueo activar [canal]` · nadie puede escribir (un canal o todos)\n"
         "`/bloqueo desactivar [canal]` · lo restaura\n\n"
+        "**Protocolos de emergencia** (configurables):\n"
+        "`/protocolo activar nivel` · 1: modo lento · 2: + verificación máxima, sin invitaciones y aislar a los "
+        "nuevos · 3: + bloqueo total\n"
+        "`/protocolo desactivar` · restaura todo\n"
+        "`/protocolo configurar` · qué hace cada nivel\n"
+        "`/protocolo automatico` · qué nivel se activa solo ante raid, nuke, anomalía o ataque coordinado\n"
+        "`/protocolo equipo rol` · rol del equipo de seguridad que recibe las alertas\n\n"
         "`/cuarentena-liberar usuario` · saca a alguien de la cuarentena y le devuelve sus roles")),
+    "inteligencia": ("🧠", "Inteligencia", (
+        "MACH analiza el comportamiento y le da a cada usuario un **puntaje de riesgo de 0 a 100** que baja solo "
+        "con el tiempo. Suma por spam, estafas, cuentas sospechosas, ataques, advertencias…\n"
+        "• **Riesgo alto (50)**: le quita los permisos peligrosos.\n"
+        "• **Riesgo crítico (80)**: cuarentena automática.\n\n"
+        "**Detecta además**: el mismo mensaje enviado por varias cuentas (ataque coordinado), oleadas de cuentas "
+        "con nombres en serie, alguien escribiendo en muchos canales a la vez, recién llegados que mandan links "
+        "y **picos anormales de actividad** del servidor.\n\n"
+        "`/riesgo usuario` · perfil de riesgo e historial de incidentes\n"
+        "`/riesgo ranking` · los usuarios más peligrosos\n"
+        "`/riesgo reiniciar` · pone en cero a alguien (falso positivo)")),
+    "operaciones": ("📡", "Centro de operaciones", (
+        "`/panel` · **dashboard**: estado, módulos, amenazas, usuarios de riesgo e incidentes, con botones\n"
+        "`/estadisticas` · amenazas detectadas y sanciones (24 h, 7 o 30 días)\n"
+        "`/eventos [tipo] [usuario]` · registro detallado de todo lo que pasó\n"
+        "`/historial` y `/caso` · historial de sanciones\n\n"
+        "**Auditoría de administradores**: cada comando de MACH que usa un admin queda registrado "
+        "(`/eventos tipo:Comandos de admins`).\n\n"
+        "`/protegidos canal · rol · ver` · recursos críticos: si alguien sin confianza los borra o toca, "
+        "se lo castiga al instante y **se restauran**.")),
     "verificacion": ("✅", "Verificación", (
         "`/verificacion rol canal` · publica un panel con botón **Verificarme**. Al tocarlo, el usuario responde "
         "una cuenta simple y recibe el rol. Frena bots y cuentas automáticas.\n\n"

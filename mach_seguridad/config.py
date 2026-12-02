@@ -34,6 +34,40 @@ DEFAULTS: dict[str, Any] = {
         "ignored_channels": [], "ignored_roles": [], "blocked_domains": [],
     },
     "verification": {"enabled": False},
+    "antibot": {
+        "enabled": True, "threshold": 60,  # puntaje de cuenta sospechosa (0-100)
+        "action": "quarantine",  # none | timeout | quarantine | kick
+        "unverified_bots_alert": True,
+    },
+    "antiwebhook": {
+        "enabled": True, "max_messages": 5, "window_s": 5,
+        "only_trusted_create": False,  # solo usuarios de confianza pueden crear webhooks
+    },
+    "intel": {
+        "enabled": True,
+        "high_threshold": 50, "critical_threshold": 80,  # riesgo: alto -> revocar permisos; crítico -> cuarentena
+        "coord_users": 3, "coord_window_s": 30, "multichannel": 4, "wave_size": 4,
+        "anomaly_factor": 4.0, "anomaly_min": 40, "new_member_link_minutes": 10,
+    },
+    "protected": {"channels": [], "roles": []},
+    "alerts": {"role_id": None},
+    "protocols": {
+        "active": 0,
+        "levels": {
+            "1": ["alerta", "modo_lento"],
+            "2": ["alerta", "modo_lento", "endurecer", "aislar_nuevos"],
+            "3": ["alerta", "modo_lento", "endurecer", "aislar_nuevos", "bloqueo"],
+        },
+        "auto_raid": 0, "auto_nuke": 2, "auto_anomaly": 0, "auto_coord": 1,
+    },
+}
+
+PROTOCOL_ACTIONS = {
+    "alerta": "Avisar al equipo de seguridad",
+    "modo_lento": "Modo lento de 30 s en todos los canales",
+    "endurecer": "Verificación al máximo y pausar invitaciones",
+    "aislar_nuevos": "Aislar a todo el que entre",
+    "bloqueo": "Bloquear la escritura en todo el servidor",
 }
 
 # Parámetros numéricos ajustables por comando: clave -> (ruta, mínimo, máximo, etiqueta)
@@ -52,11 +86,18 @@ TUNABLES: dict[str, tuple[tuple[str, ...], float, float, str]] = {
     "spam_ventana": (("automod", "window_s"), 2, 60, "Anti-spam: ventana (segundos)"),
     "spam_repetidos": (("automod", "max_duplicates"), 2, 20, "Anti-spam: mensajes repetidos"),
     "spam_menciones": (("automod", "max_mentions"), 2, 50, "Anti-spam: menciones por mensaje"),
+    "bot_umbral": (("antibot", "threshold"), 10, 100, "Anti-bot: puntaje para actuar (0-100)"),
+    "webhook_mensajes": (("antiwebhook", "max_messages"), 2, 50, "Anti-webhook: mensajes por ventana"),
+    "riesgo_alto": (("intel", "high_threshold"), 10, 100, "Riesgo: alto (revoca permisos)"),
+    "riesgo_critico": (("intel", "critical_threshold"), 20, 100, "Riesgo: crítico (cuarentena)"),
+    "coord_usuarios": (("intel", "coord_users"), 2, 20, "Coordinado: cuentas con el mismo mensaje"),
+    "anomalia_factor": (("intel", "anomaly_factor"), 2, 20, "Anomalía: veces sobre lo normal"),
     "spam_aislamiento_min": (("automod", "timeout_minutes"), 1, 10080, "Anti-spam: aislamiento (min)"),
 }
 
 MODULES = {"antinuke": "Anti-nuke", "antiraid": "Anti-raid", "automod": "Anti-spam y enlaces",
-           "verification": "Verificación"}
+           "verification": "Verificación",
+           "antibot": "Anti-bot", "antiwebhook": "Anti-webhook", "intel": "Inteligencia (riesgo y patrones)"}
 
 
 def merged(stored: dict | None) -> dict:

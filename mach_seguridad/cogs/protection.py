@@ -13,6 +13,7 @@ from discord.ext import commands
 
 from mach_seguridad import ui
 from mach_seguridad.bot import MachSecurity
+from mach_seguridad.detection.intel import POINTS
 from mach_seguridad.detection.nuke import ACTION_LABELS
 from mach_seguridad.detection.spam import MessageInfo
 
@@ -103,7 +104,8 @@ class Protection(commands.Cog):
             f"Anti-spam · {rules}", detail, ui.RED if severe else ui.ORANGE, Usuario=ui.user_line(member),
             Canal=message.channel.mention, Acción=action,
             Contenido=(message.content[:300] + "…") if len(message.content) > 300 else message.content or None),
-            alert=phishing)
+            alert=phishing, kind="phishing" if phishing else "spam", user_id=member.id,
+            points=POINTS["phishing"] if phishing else POINTS["spam_grave"] if severe else POINTS["spam"])
 
     # ================================================================ anti-raid
 
@@ -140,7 +142,8 @@ class Protection(commands.Cog):
             return
         await self.bot.case(g, "antiraid", user_id=member.id, automatic=True, reason=reason, details={"action": action})
         await self.bot.log_event(g, ui.embed("Anti-raid", reason, ui.ORANGE, Usuario=ui.user_line(member),
-                                             Acción="Expulsado" if action == "kick" else "Aislado 1 h"))
+                                             Acción="Expulsado" if action == "kick" else "Aislado 1 h"),
+                                 kind="raid_ingreso", user_id=member.id, points=POINTS["raid_ingreso"])
 
     async def _start_raid(self, g: discord.Guild, cfg: dict, joins: int, now: float) -> None:
         minutes = cfg["lockdown_minutes"]
@@ -152,7 +155,10 @@ class Protection(commands.Cog):
             "🚨 INCURSIÓN (RAID) DETECTADA",
             f"**{joins} ingresos en {cfg['window_s']} s.**\n" + "\n".join(f"• {d}" for d in done) +
             f"\n• Quien entre ahora: **{cfg['raid_action']}**\nSe levanta sola en {minutes} min "
-            f"(o con `/panico activar:False`).", ui.RED), alert=True)
+            f"(o con `/panico activar:False`).", ui.RED), alert=True, kind="raid")
+        auto = (await self.bot.cfg(g.id))["protocols"]["auto_raid"]
+        if auto:
+            await self.bot.activate_protocol(g, auto, "incursión (raid) detectada")
         old = self._raid_tasks.pop(g.id, None)
         if old:
             old.cancel()
@@ -173,6 +179,8 @@ class Protection(commands.Cog):
         cfg = (await self.bot.cfg(g.id))["antinuke"]
         executor_id = entry.user_id
         if not cfg["enabled"] or executor_id is None or await self.bot.is_trusted(g, executor_id):
+            return
+        if await self._protected_check(g, entry, executor_id):
             return
         action = NUKE_ACTIONS.get(entry.action)
         reverted = []
@@ -202,6 +210,8 @@ class Protection(commands.Cog):
                     reverted.append(f"Roles retirados a {target.mention}: {', '.join(r.mention for r in removable)}")
                 except discord.HTTPException:
                     pass
+        if action == "webhook_create" and (await self.bot.cfg(g.id))["antiwebhook"]["only_trusted_create"]:
+            reverted += await self._delete_webhooks_by(g, executor_id)
         if action is None:
             return
         if action == "bot_add" and entry.target is not None:
@@ -228,7 +238,104 @@ class Protection(commands.Cog):
             await self.bot.log_event(g, ui.embed(
                 "🚨 ANTI-NUKE", f"<@{executor_id}> superó el límite de **{ACTION_LABELS.get(action, action)}**.",
                 ui.RED, Ejecutor=f"<@{executor_id}> (`{executor_id}`)", Conteo=f"{verdict.count}/{verdict.limit}",
-                Castigo=result, Revertido="\n".join(reverted) or None), alert=verdict.triggered)
+                Castigo=result, Revertido="\n".join(reverted) or None), alert=verdict.triggered,
+                kind="nuke" if verdict.triggered else "permiso_peligroso", user_id=executor_id,
+                points=POINTS["nuke"] if verdict.triggered else POINTS["permiso_peligroso"])
+        if verdict.triggered:
+            auto = (await self.bot.cfg(g.id))["protocols"]["auto_nuke"]
+            if auto:
+                await self.bot.activate_protocol(g, auto, f"intento de nuke ({ACTION_LABELS.get(action, action)})")
+
+    # ================================================================ canales y roles protegidos
+
+    @commands.Cog.listener()
+    async def on_guild_channel_delete(self, channel: discord.abc.GuildChannel) -> None:
+        if channel.id in (await self.bot.cfg(channel.guild.id))["protected"]["channels"]:
+            self.bot.deleted_cache[channel.id] = channel
+
+    @commands.Cog.listener()
+    async def on_guild_role_delete(self, role: discord.Role) -> None:
+        if role.id in (await self.bot.cfg(role.guild.id))["protected"]["roles"]:
+            self.bot.deleted_cache[role.id] = role
+
+    async def _protected_check(self, g: discord.Guild, entry: discord.AuditLogEntry, executor_id: int) -> bool:
+        """Tocar un canal o rol protegido = castigo inmediato y restauración."""
+        pc = (await self.bot.cfg(g.id))["protected"]
+        tid = getattr(entry.target, "id", None)
+        what = None
+        restored = "—"
+        if entry.action in (A.channel_delete, A.channel_update, A.overwrite_update, A.overwrite_delete,
+                            A.overwrite_create) and tid in pc["channels"]:
+            what = f"canal protegido <#{tid}>"
+            if entry.action == A.channel_delete:
+                restored = await self._restore(g, tid)
+            elif entry.action == A.channel_update and getattr(entry.before, "name", None):
+                ch = g.get_channel(tid)
+                try:
+                    await ch.edit(name=entry.before.name, reason="MACH: canal protegido")
+                    restored = "Nombre restaurado"
+                except (discord.HTTPException, AttributeError):
+                    pass
+        elif entry.action in (A.role_delete, A.role_update) and tid in pc["roles"]:
+            what = f"rol protegido `{getattr(entry.before, 'name', None) or tid}`"
+            if entry.action == A.role_delete:
+                restored = await self._restore(g, tid)
+            else:
+                role = g.get_role(tid)
+                kw = {k: getattr(entry.before, k) for k in ("name", "permissions", "color", "hoist", "mentionable")
+                      if getattr(entry.before, k, None) is not None}
+                try:
+                    await role.edit(**kw, reason="MACH: rol protegido")
+                    restored = "Cambios revertidos"
+                except (discord.HTTPException, AttributeError):
+                    pass
+        elif entry.action == A.member_role_update:
+            added = [r for r in (getattr(entry.after, "roles", None) or []) if r.id in pc["roles"]]
+            target = g.get_member(tid) if tid else None
+            if added and target:
+                what = "asignación de rol protegido"
+                try:
+                    await target.remove_roles(*added, reason="MACH: rol protegido")
+                    restored = f"Rol retirado a {target.mention}"
+                except discord.HTTPException:
+                    pass
+        if what is None:
+            return False
+        result = await self.bot.punish(g, executor_id, (await self.bot.cfg(g.id))["antinuke"]["punishment"],
+                                       f"tocó un {what}")
+        await self.bot.case(g, "protegido", user_id=executor_id, automatic=True, reason=f"Modificó {what}",
+                            details={"result": result, "restored": restored})
+        await self.bot.log_event(g, ui.embed("🚨 RECURSO PROTEGIDO", f"<@{executor_id}> modificó un {what}.", ui.RED,
+                                             Castigo=result, Restauración=restored), alert=True,
+                                 kind="protegido", user_id=executor_id, points=POINTS["protegido"])
+        return True
+
+    async def _restore(self, g: discord.Guild, obj_id: int) -> str:
+        for _ in range(10):
+            if obj_id in self.bot.deleted_cache:
+                break
+            await asyncio.sleep(0.5)
+        old = self.bot.deleted_cache.pop(obj_id, None)
+        cfg = await self.bot.cfg(g.id)
+        try:
+            if isinstance(old, discord.abc.GuildChannel):
+                new = await old.clone(reason="MACH: restauración de canal protegido")
+                await new.edit(position=old.position)
+                lst = cfg["protected"]["channels"]
+                lst[lst.index(obj_id)] = new.id
+                await self.bot.save_cfg(g.id, cfg)
+                return f"Canal recreado: {new.mention}"
+            if isinstance(old, discord.Role):
+                new = await g.create_role(name=old.name, permissions=old.permissions, color=old.color,
+                                          hoist=old.hoist, mentionable=old.mentionable,
+                                          reason="MACH: restauración de rol protegido")
+                lst = cfg["protected"]["roles"]
+                lst[lst.index(obj_id)] = new.id
+                await self.bot.save_cfg(g.id, cfg)
+                return f"Rol recreado: {new.mention} (los miembros deben reasignarse)"
+        except (discord.HTTPException, ValueError):
+            pass
+        return "⚠️ No se pudo restaurar"
 
     async def _delete_webhooks_by(self, g: discord.Guild, user_id: int) -> list[str]:
         try:

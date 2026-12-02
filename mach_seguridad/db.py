@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from sqlalchemy import JSON, BigInteger, Boolean, DateTime, Integer, String, Text, UniqueConstraint, event, func, select
@@ -66,6 +66,19 @@ class Case(Base):
     created_at: Mapped[datetime] = mapped_column(UTC, default=utcnow)
 
 
+class Event(Base):
+    """Registro detallado: cada detección, alerta o acción de administrador."""
+
+    __tablename__ = "mach_seguridad_events"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    guild_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    kind: Mapped[str] = mapped_column(String(32), index=True)
+    user_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, index=True)
+    points: Mapped[int] = mapped_column(Integer, default=0)
+    detail: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTC, default=utcnow, index=True)
+
+
 class Database:
     def __init__(self, url: str) -> None:
         self.engine = create_async_engine(url)
@@ -124,3 +137,57 @@ async def get_case(s: AsyncSession, guild_id: int, number: int) -> Case | None:
 
 async def trusted_ids(s: AsyncSession, guild_id: int) -> set[int]:
     return set(await s.scalars(select(TrustedUser.user_id).where(TrustedUser.guild_id == guild_id)))
+
+
+async def add_event(s: AsyncSession, guild_id: int, kind: str, user_id: int | None = None, points: int = 0,
+                    detail: str | None = None) -> Event:
+    ev = Event(guild_id=guild_id, kind=kind, user_id=user_id, points=points, detail=(detail or "")[:1000])
+    s.add(ev)
+    await s.flush()
+    return ev
+
+
+async def risk_events(s: AsyncSession, guild_id: int, user_id: int, days: int = 7) -> list[Event]:
+    since = utcnow() - timedelta(days=days)
+    return list(await s.scalars(select(Event).where(Event.guild_id == guild_id, Event.user_id == user_id,
+                                                    Event.created_at >= since).order_by(Event.id.desc())))
+
+
+async def risky_users(s: AsyncSession, guild_id: int, days: int = 7) -> dict[int, list[Event]]:
+    since = utcnow() - timedelta(days=days)
+    out: dict[int, list[Event]] = {}
+    for ev in await s.scalars(select(Event).where(Event.guild_id == guild_id, Event.points > 0,
+                                                  Event.user_id.is_not(None), Event.created_at >= since)):
+        out.setdefault(ev.user_id, []).append(ev)
+    return out
+
+
+async def recent_events(s: AsyncSession, guild_id: int, kind: str | None = None, user_id: int | None = None,
+                        limit: int = 15) -> list[Event]:
+    q = select(Event).where(Event.guild_id == guild_id)
+    if kind:
+        q = q.where(Event.kind == kind)
+    if user_id:
+        q = q.where(Event.user_id == user_id)
+    return list(await s.scalars(q.order_by(Event.id.desc()).limit(limit)))
+
+
+async def event_stats(s: AsyncSession, guild_id: int, days: int) -> dict[str, int]:
+    since = utcnow() - timedelta(days=days)
+    rows = await s.execute(select(Event.kind, func.count()).where(Event.guild_id == guild_id, Event.created_at >= since)
+                           .group_by(Event.kind))
+    return {k: n for k, n in rows}
+
+
+async def case_stats(s: AsyncSession, guild_id: int, days: int) -> dict[str, int]:
+    since = utcnow() - timedelta(days=days)
+    rows = await s.execute(select(Case.action, func.count()).where(Case.guild_id == guild_id, Case.created_at >= since)
+                           .group_by(Case.action))
+    return {k: n for k, n in rows}
+
+
+async def reset_risk(s: AsyncSession, guild_id: int, user_id: int) -> int:
+    evs = await risk_events(s, guild_id, user_id, days=30)
+    for ev in evs:
+        ev.points = 0
+    return len(evs)
