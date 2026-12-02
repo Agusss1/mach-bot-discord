@@ -51,6 +51,7 @@ DEFAULTS: dict[str, Any] = {
     },
     "protected": {"channels": [], "roles": []},
     "alerts": {"role_id": None},
+    "stats": {"enabled": True, "utc_offset": -3},  # estadísticas de actividad; hora local (Argentina = -3)
     "tickets": {"category_id": None, "support_role_id": None, "log_channel_id": None, "counter": 0},
     "protocols": {
         "active": 0,
@@ -98,7 +99,8 @@ TUNABLES: dict[str, tuple[tuple[str, ...], float, float, str]] = {
 
 MODULES = {"antinuke": "Anti-nuke", "antiraid": "Anti-raid", "automod": "Anti-spam y enlaces",
            "verification": "Verificación",
-           "antibot": "Anti-bot", "antiwebhook": "Anti-webhook", "intel": "Inteligencia (riesgo y patrones)"}
+           "antibot": "Anti-bot", "antiwebhook": "Anti-webhook", "intel": "Inteligencia (riesgo y patrones)",
+           "stats": "Estadísticas de actividad"}
 
 
 def merged(stored: dict | None) -> dict:

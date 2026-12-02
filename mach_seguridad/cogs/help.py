@@ -87,6 +87,14 @@ PAGES: dict[str, tuple[str, str, str]] = {
         "(`/eventos tipo:Comandos de admins`).\n\n"
         "`/protegidos canal · rol · ver` · recursos críticos: si alguien sin confianza los borra o toca, "
         "se lo castiga al instante y **se restauran**.")),
+    "actividad": ("📈", "Estadísticas de actividad", (
+        "`/actividad servidor [periodo]` · mensajes, usuarios activos, gráfico por día, **quién escribe más**, "
+        "canales más activos, **hora pico** y **palabras y emojis más usados**\n"
+        "`/actividad ranking` · top 15 de usuarios que más escriben\n"
+        "`/actividad palabras` · las 20 palabras más usadas (sin palabras comunes, links ni menciones)\n"
+        "`/actividad usuario [@usuario]` · sus mensajes, puesto, % del servidor, canales favoritos y mejor día\n\n"
+        "Períodos: hoy, 7, 30 o 90 días. MACH solo guarda **conteos**, nunca el texto de los mensajes. "
+        "Se desactiva con `/seguridad modulo`.")),
     "tickets": ("🎫", "Tickets de soporte", (
         "`/ticket panel canal equipo [categoria] [registros]` · publica un menú para abrir tickets "
         "(Ayuda, Error, Sugerencia, Otro)\n"

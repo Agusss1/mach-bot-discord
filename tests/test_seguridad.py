@@ -145,7 +145,7 @@ async def test_command_tree(tmp_path):
     names = {p["name"] for p in payloads}
     assert {"seguridad", "confianza", "bloqueo", "panico", "cuarentena-liberar", "advertir", "aislar", "desaislar",
             "expulsar", "banear", "desbanear", "limpiar", "historial", "caso", "verificacion", "ayuda", "help",
-            "panel", "estadisticas", "eventos", "riesgo", "protocolo", "protegidos", "ticket"} <= names
+            "panel", "estadisticas", "eventos", "riesgo", "protocolo", "protegidos", "ticket", "actividad"} <= names
     for p in payloads:
         assert len(p["description"]) <= 100
         for o in p.get("options", []):
@@ -267,3 +267,35 @@ def test_demo_single_embed():
     assert len(e) <= 6000 and len(e.description) <= 4096
     assert all(len(f.value) <= 1024 for f in e.fields)
     assert "🚫" in e.fields[1].value and "`github.com`" in e.fields[1].value
+
+
+def test_text_analyze():
+    from mach_seguridad.detection.textstats import analyze, sparkline
+
+    n, words, emojis = analyze("Hola <@123> che, ¿jugamos Minecraft? https://x.com/a <:pepe:111> minecraft MAÑANA aaaa")
+    assert words["minecraft"] == 2 and words["mañana"] == 1 and words["hola"] == 1
+    assert "che" not in words and "aaaa" not in words and "https" not in words and "123" not in words
+    assert emojis["pepe"] == 1 and n >= 6
+    assert len(sparkline([0, 5, 10])) == 3
+
+
+async def test_activity_stats(tmp_path):
+    from mach_seguridad.db import _since
+
+    d = db.Database(f"sqlite+aiosqlite:///{tmp_path / 's.db'}")
+    await d.create_all()
+    day = _since(1)
+    for _ in range(2):  # dos flushes se suman
+        async with d.session() as s:
+            await db.flush_stats(s, {(1, day, 10, 100): (3, 12), (1, day, 20, 100): (1, 4), (2, day, 10, 5): (9, 9)},
+                                 {(1, day, 22): 4}, {(1, day, "minecraft"): 2, (1, day, ":pepe:"): 1})
+    async with d.session() as s:
+        assert await db.stats_totals(s, 1, 7) == (8, 32, 2)
+        assert await db.stats_users(s, 1, 7) == [(10, 6, 24), (20, 2, 8)]
+        assert await db.stats_channels(s, 1, 7) == [(100, 8)]
+        assert await db.stats_hours(s, 1, 7) == {22: 8}
+        assert await db.stats_words(s, 1, 7) == [("minecraft", 4)]
+        assert await db.stats_words(s, 1, 7, emojis=True) == [(":pepe:", 2)]
+        assert await db.stats_days(s, 1, 7, 10) == {day: 6}
+        await db.prune_stats(s)
+    await d.dispose()

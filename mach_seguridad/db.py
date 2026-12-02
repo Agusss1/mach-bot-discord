@@ -79,6 +79,36 @@ class Event(Base):
     created_at: Mapped[datetime] = mapped_column(UTC, default=utcnow, index=True)
 
 
+class StatUser(Base):
+    """Mensajes por día, usuario y canal (solo conteos: no se guarda el contenido)."""
+
+    __tablename__ = "mach_stats_user"
+    guild_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    day: Mapped[str] = mapped_column(String(10), primary_key=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    channel_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    messages: Mapped[int] = mapped_column(Integer, default=0)
+    words: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class StatHour(Base):
+    __tablename__ = "mach_stats_hour"
+    guild_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    day: Mapped[str] = mapped_column(String(10), primary_key=True)
+    hour: Mapped[int] = mapped_column(Integer, primary_key=True)
+    messages: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class StatWord(Base):
+    """Palabras (y emojis como ':nombre:') por día."""
+
+    __tablename__ = "mach_stats_word"
+    guild_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    day: Mapped[str] = mapped_column(String(10), primary_key=True)
+    word: Mapped[str] = mapped_column(String(40), primary_key=True)
+    count: Mapped[int] = mapped_column(Integer, default=0)
+
+
 class Database:
     def __init__(self, url: str) -> None:
         self.engine = create_async_engine(url)
@@ -191,3 +221,97 @@ async def reset_risk(s: AsyncSession, guild_id: int, user_id: int) -> int:
     for ev in evs:
         ev.points = 0
     return len(evs)
+
+
+# ---------------------------------------------------------------- estadísticas de actividad
+
+def _insert(s: AsyncSession, model):
+    if s.bind.dialect.name == "postgresql":
+        from sqlalchemy.dialects.postgresql import insert
+    else:
+        from sqlalchemy.dialects.sqlite import insert
+    return insert(model)
+
+
+async def flush_stats(s: AsyncSession, users: dict, hours: dict, words: dict) -> None:
+    """Suma los contadores acumulados en memoria (upsert)."""
+    if users:
+        q = _insert(s, StatUser)
+        q = q.on_conflict_do_update(index_elements=["guild_id", "day", "user_id", "channel_id"],
+                                    set_={"messages": StatUser.messages + q.excluded.messages,
+                                          "words": StatUser.words + q.excluded.words})
+        await s.execute(q, [{"guild_id": g, "day": d, "user_id": u, "channel_id": c, "messages": m, "words": w}
+                            for (g, d, u, c), (m, w) in users.items()])
+    if hours:
+        q = _insert(s, StatHour)
+        q = q.on_conflict_do_update(index_elements=["guild_id", "day", "hour"],
+                                    set_={"messages": StatHour.messages + q.excluded.messages})
+        await s.execute(q, [{"guild_id": g, "day": d, "hour": h, "messages": m} for (g, d, h), m in hours.items()])
+    if words:
+        q = _insert(s, StatWord)
+        q = q.on_conflict_do_update(index_elements=["guild_id", "day", "word"],
+                                    set_={"count": StatWord.count + q.excluded.count})
+        await s.execute(q, [{"guild_id": g, "day": d, "word": w, "count": n} for (g, d, w), n in words.items()])
+
+
+def _since(days: int) -> str:
+    return (utcnow() - timedelta(days=days - 1)).strftime("%Y-%m-%d")
+
+
+async def stats_users(s: AsyncSession, guild_id: int, days: int, limit: int = 10) -> list[tuple[int, int, int]]:
+    rows = await s.execute(select(StatUser.user_id, func.sum(StatUser.messages), func.sum(StatUser.words))
+                           .where(StatUser.guild_id == guild_id, StatUser.day >= _since(days))
+                           .group_by(StatUser.user_id).order_by(func.sum(StatUser.messages).desc()).limit(limit))
+    return [(u, int(m), int(w)) for u, m, w in rows]
+
+
+async def stats_channels(s: AsyncSession, guild_id: int, days: int, user_id: int | None = None,
+                         limit: int = 5) -> list[tuple[int, int]]:
+    q = select(StatUser.channel_id, func.sum(StatUser.messages)).where(StatUser.guild_id == guild_id,
+                                                                        StatUser.day >= _since(days))
+    if user_id:
+        q = q.where(StatUser.user_id == user_id)
+    rows = await s.execute(q.group_by(StatUser.channel_id).order_by(func.sum(StatUser.messages).desc()).limit(limit))
+    return [(c, int(m)) for c, m in rows]
+
+
+async def stats_totals(s: AsyncSession, guild_id: int, days: int, user_id: int | None = None) -> tuple[int, int, int]:
+    """-> (mensajes, palabras, usuarios activos)"""
+    q = select(func.coalesce(func.sum(StatUser.messages), 0), func.coalesce(func.sum(StatUser.words), 0),
+               func.count(func.distinct(StatUser.user_id))).where(StatUser.guild_id == guild_id,
+                                                                   StatUser.day >= _since(days))
+    if user_id:
+        q = q.where(StatUser.user_id == user_id)
+    m, w, u = (await s.execute(q)).one()
+    return int(m), int(w), int(u)
+
+
+async def stats_days(s: AsyncSession, guild_id: int, days: int, user_id: int | None = None) -> dict[str, int]:
+    q = select(StatUser.day, func.sum(StatUser.messages)).where(StatUser.guild_id == guild_id,
+                                                                 StatUser.day >= _since(days))
+    if user_id:
+        q = q.where(StatUser.user_id == user_id)
+    return {d: int(m) for d, m in await s.execute(q.group_by(StatUser.day))}
+
+
+async def stats_hours(s: AsyncSession, guild_id: int, days: int) -> dict[int, int]:
+    rows = await s.execute(select(StatHour.hour, func.sum(StatHour.messages))
+                           .where(StatHour.guild_id == guild_id, StatHour.day >= _since(days)).group_by(StatHour.hour))
+    return {h: int(m) for h, m in rows}
+
+
+async def stats_words(s: AsyncSession, guild_id: int, days: int, emojis: bool = False,
+                      limit: int = 10) -> list[tuple[str, int]]:
+    cond = StatWord.word.like(":%") if emojis else StatWord.word.not_like(":%")
+    rows = await s.execute(select(StatWord.word, func.sum(StatWord.count))
+                           .where(StatWord.guild_id == guild_id, StatWord.day >= _since(days), cond)
+                           .group_by(StatWord.word).order_by(func.sum(StatWord.count).desc()).limit(limit))
+    return [(w, int(n)) for w, n in rows]
+
+
+async def prune_stats(s: AsyncSession, keep_days: int = 120) -> None:
+    from sqlalchemy import delete
+
+    cut = _since(keep_days)
+    for model in (StatUser, StatHour, StatWord):
+        await s.execute(delete(model).where(model.day < cut))
