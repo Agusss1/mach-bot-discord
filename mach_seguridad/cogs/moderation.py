@@ -127,13 +127,13 @@ class Moderation(commands.Cog):
     @app_commands.default_permissions(manage_messages=True)
     async def purge(self, interaction: discord.Interaction, cantidad: app_commands.Range[int, 1, 500],
                     usuario: discord.User | None = None) -> None:
-        await interaction.response.defer(ephemeral=True, thinking=True)
+        await interaction.response.defer(thinking=True)
         check = (lambda m: m.author.id == usuario.id) if usuario else (lambda m: True)
         deleted = await interaction.channel.purge(limit=cantidad, check=check, reason=f"{interaction.user}")
         await self.bot.case(interaction.guild, "purge", user_id=usuario.id if usuario else None,
                             moderator_id=interaction.user.id, details={"deleted": len(deleted), "channel": interaction.channel_id})
         await self.bot.log_event(interaction.guild, ui.embed("Limpieza", f"{len(deleted)} mensajes en {interaction.channel.mention} por {interaction.user.mention}", ui.GREY))
-        await interaction.followup.send(embed=ui.ok(f"{len(deleted)} mensajes borrados."), ephemeral=True)
+        await interaction.followup.send(embed=ui.ok(f"{len(deleted)} mensajes borrados."))
 
     @app_commands.command(name="historial", description="Casos de un usuario")
     @app_commands.guild_only()
@@ -146,7 +146,7 @@ class Moderation(commands.Cog):
         warns = sum(c.action == "warn" for c in cases)
         await interaction.response.send_message(embed=ui.embed(
             f"Historial de {usuario}", "\n".join(lines) or "Sin casos.", ui.BLUE, Advertencias=warns,
-            Total=len(cases)), ephemeral=True)
+            Total=len(cases)))
 
     @app_commands.command(name="caso", description="Detalle de un caso")
     @app_commands.guild_only()
@@ -162,7 +162,7 @@ class Moderation(commands.Cog):
             Moderador=f"<@{c.moderator_id}>" if c.moderator_id else ("MACH 🤖" if c.automatic else None),
             Fecha=f"<t:{int(c.created_at.timestamp())}:F>", Motivo=c.reason or "Sin motivo",
             Detalles=", ".join(f"{k}: {v}" for k, v in (c.details or {}).items() if k != "previous_roles") or None),
-            ephemeral=True)
+            )
 
 
 async def setup(bot: MachSecurity) -> None:

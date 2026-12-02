@@ -65,7 +65,7 @@ class Security(commands.GroupCog, group_name="seguridad", group_description="Con
     @app_commands.command(name="setup", description="Crea el canal de registros y el rol de cuarentena")
     async def setup(self, interaction: discord.Interaction) -> None:
         g = interaction.guild
-        await interaction.response.defer(ephemeral=True, thinking=True)
+        await interaction.response.defer(thinking=True)
         cfg = await self.bot.cfg(g.id)
         notes = []
         log_ch = g.get_channel(cfg.get("log_channel_id") or 0)
@@ -107,13 +107,13 @@ class Security(commands.GroupCog, group_name="seguridad", group_description="Con
         e = status_embed(g, await self.bot.cfg(g.id), report.score)
         e.description = "\n".join(f"• {n}" for n in notes) + \
             "\n\n**Importante:** mové el rol de MACH lo más arriba posible en la lista de roles."
-        await interaction.followup.send(embed=e, ephemeral=True)
+        await interaction.followup.send(embed=e)
 
     @app_commands.command(name="estado", description="Estado de todos los módulos de protección")
     async def status(self, interaction: discord.Interaction) -> None:
         cfg = await self.bot.cfg(interaction.guild_id)
         report = audit.run_audit(guild_facts(self.bot, interaction.guild, cfg))
-        await interaction.response.send_message(embed=status_embed(interaction.guild, cfg, report.score), ephemeral=True)
+        await interaction.response.send_message(embed=status_embed(interaction.guild, cfg, report.score))
 
     @app_commands.command(name="auditoria", description="Revisa la configuración del servidor y da recomendaciones")
     async def audit_cmd(self, interaction: discord.Interaction) -> None:
@@ -123,7 +123,7 @@ class Security(commands.GroupCog, group_name="seguridad", group_description="Con
         lines = [("✅ " if c.ok else "❌ ") + c.title + ("" if c.ok or not c.advice else f"\n  ↳ {c.advice}")
                  for c in r.checks]
         await interaction.response.send_message(
-            embed=ui.embed(f"Auditoría de seguridad: {r.score}/100", "\n".join(lines), color), ephemeral=True)
+            embed=ui.embed(f"Auditoría de seguridad: {r.score}/100", "\n".join(lines), color))
 
     @app_commands.command(name="modulo", description="Activa o desactiva un módulo")
     @app_commands.choices(modulo=MODULE_CHOICES)
@@ -133,7 +133,7 @@ class Security(commands.GroupCog, group_name="seguridad", group_description="Con
         await self.bot.save_cfg(interaction.guild_id, cfg)
         await self.bot.log_event(interaction.guild, ui.embed(
             "Configuración", f"{interaction.user.mention} {'activó' if activado else 'desactivó'} **{modulo.name}**", ui.GREY))
-        await interaction.response.send_message(embed=ui.ok(f"{modulo.name}: {'activado' if activado else 'desactivado'}."), ephemeral=True)
+        await interaction.response.send_message(embed=ui.ok(f"{modulo.name}: {'activado' if activado else 'desactivado'}."))
 
     @app_commands.command(name="ajustar", description="Ajusta un umbral de detección")
     @app_commands.choices(parametro=TUNE_CHOICES)
@@ -144,7 +144,7 @@ class Security(commands.GroupCog, group_name="seguridad", group_description="Con
         except ValueError as exc:
             raise UserError(str(exc)) from None
         await self.bot.save_cfg(interaction.guild_id, cfg)
-        await interaction.response.send_message(embed=ui.ok(f"{parametro.name}: {old} → **{new}**"), ephemeral=True)
+        await interaction.response.send_message(embed=ui.ok(f"{parametro.name}: {old} → **{new}**"))
 
     @app_commands.command(name="castigo", description="Qué hacer con quien intente destruir el servidor")
     @app_commands.choices(accion=[app_commands.Choice(name="Cuarentena (quitar roles)", value="quarantine"),
@@ -154,14 +154,14 @@ class Security(commands.GroupCog, group_name="seguridad", group_description="Con
         cfg = await self.bot.cfg(interaction.guild_id)
         cfg["antinuke"]["punishment"] = accion.value
         await self.bot.save_cfg(interaction.guild_id, cfg)
-        await interaction.response.send_message(embed=ui.ok(f"Castigo anti-nuke: **{accion.name}**."), ephemeral=True)
+        await interaction.response.send_message(embed=ui.ok(f"Castigo anti-nuke: **{accion.name}**."))
 
     @app_commands.command(name="registros", description="Canal donde MACH informa todo")
     async def logs(self, interaction: discord.Interaction, canal: discord.TextChannel) -> None:
         cfg = await self.bot.cfg(interaction.guild_id)
         cfg["log_channel_id"] = canal.id
         await self.bot.save_cfg(interaction.guild_id, cfg)
-        await interaction.response.send_message(embed=ui.ok(f"Registros en {canal.mention}."), ephemeral=True)
+        await interaction.response.send_message(embed=ui.ok(f"Registros en {canal.mention}."))
 
     @app_commands.command(name="ignorar", description="Excluye un canal o rol del anti-spam (o lo vuelve a incluir)")
     async def ignore(self, interaction: discord.Interaction, canal: discord.TextChannel | None = None,
@@ -181,7 +181,7 @@ class Security(commands.GroupCog, group_name="seguridad", group_description="Con
                 lst.append(obj.id)
                 msgs.append(f"{obj.mention} queda excluido del anti-spam")
         await self.bot.save_cfg(interaction.guild_id, cfg)
-        await interaction.response.send_message(embed=ui.ok("\n".join(msgs)), ephemeral=True)
+        await interaction.response.send_message(embed=ui.ok("\n".join(msgs)))
 
     @app_commands.command(name="dominio", description="Bloquea o desbloquea un dominio de enlaces")
     async def domain(self, interaction: discord.Interaction, dominio: str) -> None:
@@ -192,7 +192,7 @@ class Security(commands.GroupCog, group_name="seguridad", group_description="Con
         lst = cfg["automod"]["blocked_domains"]
         (lst.remove if d in lst else lst.append)(d)
         await self.bot.save_cfg(interaction.guild_id, cfg)
-        await interaction.response.send_message(embed=ui.ok(f"`{d}` {'bloqueado' if d in lst else 'desbloqueado'}."), ephemeral=True)
+        await interaction.response.send_message(embed=ui.ok(f"`{d}` {'bloqueado' if d in lst else 'desbloqueado'}."))
 
 
 @app_commands.guild_only()
@@ -212,7 +212,7 @@ class Trust(commands.GroupCog, group_name="confianza", group_description="Usuari
             await s.merge(db.TrustedUser(guild_id=interaction.guild_id, user_id=usuario.id, added_by=interaction.user.id))
         self.bot.invalidate_trusted(interaction.guild_id)
         await self.bot.log_event(interaction.guild, ui.embed("Confianza", f"{usuario.mention} agregado a la lista de confianza", ui.ORANGE))
-        await interaction.response.send_message(embed=ui.ok(f"{usuario.mention} es de confianza."), ephemeral=True)
+        await interaction.response.send_message(embed=ui.ok(f"{usuario.mention} es de confianza."))
 
     @app_commands.command(name="quitar", description="Quita a un usuario de la lista de confianza (solo el dueño)")
     async def remove(self, interaction: discord.Interaction, usuario: discord.User) -> None:
@@ -222,7 +222,7 @@ class Trust(commands.GroupCog, group_name="confianza", group_description="Usuari
             if row:
                 await s.delete(row)
         self.bot.invalidate_trusted(interaction.guild_id)
-        await interaction.response.send_message(embed=ui.ok(f"{usuario.mention} ya no es de confianza."), ephemeral=True)
+        await interaction.response.send_message(embed=ui.ok(f"{usuario.mention} ya no es de confianza."))
 
     @app_commands.command(name="ver", description="Lista de usuarios de confianza")
     @app_commands.default_permissions(manage_guild=True)
@@ -230,7 +230,7 @@ class Trust(commands.GroupCog, group_name="confianza", group_description="Usuari
         async with self.bot.db.session() as s:
             ids = await db.trusted_ids(s, interaction.guild_id)
         text = "\n".join(f"<@{i}>" for i in ids) or "Nadie (además del dueño)."
-        await interaction.response.send_message(embed=ui.embed("Usuarios de confianza", text), ephemeral=True)
+        await interaction.response.send_message(embed=ui.embed("Usuarios de confianza", text))
 
 
 @app_commands.guild_only()
