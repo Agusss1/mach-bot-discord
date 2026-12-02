@@ -254,3 +254,18 @@ async def test_events_and_stats(tmp_path):
     async with d.session() as s:
         assert await db.risky_users(s, 1) == {}
     await d.dispose()
+
+
+def test_demo_pages():
+    from unittest.mock import MagicMock
+
+    from mach_seguridad.cogs.demo import build_pages
+
+    bot = MagicMock()
+    bot._cfg = {}
+    pages = build_pages(bot, MagicMock(id=1))
+    assert len(pages) == 8
+    for p in pages:
+        assert len(p.description or "") <= 4096 and len(p) <= 6000
+        assert all(len(f.value) <= 1024 for f in p.fields)
+    assert "🚫" in pages[2].description and "legítimo" in pages[2].description

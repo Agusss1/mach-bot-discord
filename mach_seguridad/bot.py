@@ -22,7 +22,7 @@ from mach_seguridad.detection.window import WindowCounter
 log = logging.getLogger("mach.seguridad")
 COGS = ["mach_seguridad.cogs.security", "mach_seguridad.cogs.moderation", "mach_seguridad.cogs.protection",
         "mach_seguridad.cogs.logs", "mach_seguridad.cogs.verification",
-        "mach_seguridad.cogs.intel", "mach_seguridad.cogs.dashboard", "mach_seguridad.cogs.tickets",
+        "mach_seguridad.cogs.intel", "mach_seguridad.cogs.dashboard", "mach_seguridad.cogs.tickets", "mach_seguridad.cogs.demo",
         "mach_seguridad.cogs.help"]
 DANGEROUS = ("administrator", "manage_guild", "manage_roles", "manage_channels", "manage_webhooks",
              "ban_members", "kick_members", "mention_everyone", "moderate_members")
