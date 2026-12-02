@@ -1,0 +1,14 @@
+services:
+  mach:
+    build:
+      context: https://github.com/agusss1/mach-bot-discord.git#technic/sweet-clarke-ibd512
+    container_name: mach
+    restart: unless-stopped
+    environment:
+      DISCORD_TOKEN: ${DISCORD_TOKEN}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    volumes:
+      - mach_data:/app/data
+
+volumes:
+  mach_data:
