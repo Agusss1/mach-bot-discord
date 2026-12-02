@@ -1,0 +1,104 @@
+"""/ayuda y /help: guía completa con menú por categorías."""
+
+from __future__ import annotations
+
+import discord
+from discord import app_commands
+from discord.ext import commands
+
+from mach_seguridad import ui
+
+PAGES: dict[str, tuple[str, str, str]] = {
+    "inicio": ("🏠", "Inicio", (
+        "**MACH protege tu servidor las 24 horas.** Detecta ataques, spam y estafas y actúa solo, "
+        "dejando todo registrado.\n\n"
+        "**Primeros pasos**\n"
+        "1. Subí el rol **MACH** lo más arriba posible en *Ajustes → Roles*.\n"
+        "2. `/seguridad setup` crea el canal privado **#mach-registros** y el rol **Cuarentena**.\n"
+        "3. `/seguridad auditoria` te da un puntaje de 0 a 100 y qué mejorar.\n"
+        "4. El dueño agrega a sus administradores con `/confianza agregar`.\n\n"
+        "Usá el menú de abajo para ver cada sección.")),
+    "proteccion": ("🛡️", "Protección automática", (
+        "**Anti-nuke**: si alguien (aunque sea admin) borra canales o roles, banea o expulsa en masa, crea "
+        "webhooks, agrega bots o da permisos peligrosos, MACH lo frena: cuarentena, expulsión o baneo. Revierte "
+        "permisos peligrosos, expulsa bots no autorizados y borra webhooks del atacante.\n\n"
+        "**Anti-raid**: si entran muchas cuentas de golpe, pausa las invitaciones, sube la verificación y aísla "
+        "o expulsa a quienes entran. Se levanta sola. También puede filtrar cuentas recién creadas.\n\n"
+        "**Anti-spam**: flood, mensajes repetidos, menciones masivas, @everyone, mayúsculas, invitaciones a "
+        "otros servidores y **links de estafa** (dominios que imitan a Discord o Steam, \"Nitro gratis\"). "
+        "Borra el mensaje y aísla con sanciones que van subiendo.\n\n"
+        "*El dueño, los usuarios de confianza y quienes pueden gestionar mensajes no reciben sanciones automáticas.*")),
+    "config": ("⚙️", "Configuración", (
+        "`/seguridad setup` · prepara canal de registros y rol de cuarentena\n"
+        "`/seguridad estado` · cómo está cada módulo\n"
+        "`/seguridad auditoria` · puntaje de seguridad y recomendaciones\n"
+        "`/seguridad modulo` · activar o desactivar anti-nuke, anti-raid, anti-spam o verificación\n"
+        "`/seguridad ajustar` · cambiar límites (mensajes, ingresos, baneos, tiempos…)\n"
+        "`/seguridad castigo` · qué hacer con un atacante: cuarentena, expulsar o banear\n"
+        "`/seguridad registros` · elegir el canal de registros\n"
+        "`/seguridad ignorar` · excluir un canal o rol del anti-spam\n"
+        "`/seguridad dominio` · bloquear o desbloquear un sitio web\n\n"
+        "`/confianza agregar · quitar · ver` · usuarios exentos del anti-nuke (solo el dueño)")),
+    "moderacion": ("🔨", "Moderación", (
+        "`/advertir usuario motivo` · registra una advertencia\n"
+        "`/aislar usuario duracion` · silencia (ej. `10m`, `2h`, `7d`, máx. 28 días)\n"
+        "`/desaislar usuario` · quita el aislamiento\n"
+        "`/expulsar usuario` · lo saca del servidor\n"
+        "`/banear usuario` · lo banea (opcional: borrar sus mensajes de hasta 7 días)\n"
+        "`/desbanear usuario_id` · quita un baneo\n"
+        "`/limpiar cantidad [usuario]` · borra hasta 500 mensajes\n"
+        "`/historial usuario` · todos sus casos\n"
+        "`/caso numero` · detalle de un caso\n\n"
+        "Cada sanción es un **caso numerado**, se avisa al usuario por privado y queda en los registros.")),
+    "emergencia": ("🚨", "Emergencias", (
+        "`/panico activar:True` · **bloquea todos los canales**, pausa las invitaciones y sube la verificación al "
+        "máximo. Usalo si te están atacando.\n"
+        "`/panico activar:False` · lo deshace y deja los permisos **exactamente como estaban**.\n\n"
+        "`/bloqueo activar [canal]` · nadie puede escribir (un canal o todos)\n"
+        "`/bloqueo desactivar [canal]` · lo restaura\n\n"
+        "`/cuarentena-liberar usuario` · saca a alguien de la cuarentena y le devuelve sus roles")),
+    "verificacion": ("✅", "Verificación", (
+        "`/verificacion rol canal` · publica un panel con botón **Verificarme**. Al tocarlo, el usuario responde "
+        "una cuenta simple y recibe el rol. Frena bots y cuentas automáticas.\n\n"
+        "**Para que sea obligatoria**: quitale a @everyone *Ver canales* en el servidor, dáselo al rol de "
+        "verificado y dejá visible solo el canal de verificación.")),
+    "registros": ("📜", "Registros", (
+        "En **#mach-registros** queda todo:\n"
+        "• mensajes borrados y editados\n• ingresos (avisa si la cuenta es nueva) y salidas\n"
+        "• cambios de roles y apodos\n• canales y roles creados o borrados\n• baneos y desbaneos\n"
+        "• cada acción de MACH, con alerta **@here** en ataques graves")),
+}
+
+
+class HelpView(discord.ui.View):
+    def __init__(self, current: str = "inicio") -> None:
+        super().__init__(timeout=900)
+        select = discord.ui.Select(placeholder="Elegí una sección…", options=[
+            discord.SelectOption(label=title, value=key, emoji=emoji, default=key == current)
+            for key, (emoji, title, _) in PAGES.items()])
+        select.callback = self._on_select
+        self.add_item(select)
+
+    async def _on_select(self, interaction: discord.Interaction) -> None:
+        key = interaction.data["values"][0]
+        await interaction.response.edit_message(embed=page(key), view=HelpView(key))
+
+
+def page(key: str) -> discord.Embed:
+    emoji, title, text = PAGES[key]
+    e = ui.embed(f"Ayuda de MACH · {emoji} {title}", text, ui.BLUE)
+    return e
+
+
+class Help(commands.Cog):
+    @app_commands.command(name="ayuda", description="Explica todo lo que hace MACH y cómo usarlo")
+    async def ayuda(self, interaction: discord.Interaction) -> None:
+        await interaction.response.send_message(embed=page("inicio"), view=HelpView())
+
+    @app_commands.command(name="help", description="Guía de MACH (en español)")
+    async def help(self, interaction: discord.Interaction) -> None:
+        await interaction.response.send_message(embed=page("inicio"), view=HelpView())
+
+
+async def setup(bot) -> None:
+    await bot.add_cog(Help())

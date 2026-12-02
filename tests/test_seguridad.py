@@ -144,7 +144,7 @@ async def test_command_tree(tmp_path):
     payloads = [c.to_dict(bot.tree) for c in bot.tree.get_commands()]
     names = {p["name"] for p in payloads}
     assert {"seguridad", "confianza", "bloqueo", "panico", "cuarentena-liberar", "advertir", "aislar", "desaislar",
-            "expulsar", "banear", "desbanear", "limpiar", "historial", "caso", "verificacion"} <= names
+            "expulsar", "banear", "desbanear", "limpiar", "historial", "caso", "verificacion", "ayuda", "help"} <= names
     for p in payloads:
         assert len(p["description"]) <= 100
         for o in p.get("options", []):
@@ -166,3 +166,11 @@ SCAMS = ["https://discorcl-gift.com", "https://dliscord.com", "https://disc0rd-n
 def test_phishing_regression_lists():
     assert [u for u in LEGIT if links.phishing_reason(u)] == []
     assert [u for u in SCAMS if not links.phishing_reason(u)] == []
+
+
+def test_help_pages_fit_discord():
+    from mach_seguridad.cogs.help import PAGES, page
+
+    for key in PAGES:
+        e = page(key)
+        assert len(e.description) <= 4096 and len(e) <= 6000

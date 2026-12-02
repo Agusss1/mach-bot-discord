@@ -20,7 +20,8 @@ from mach_seguridad.detection.window import WindowCounter
 
 log = logging.getLogger("mach.seguridad")
 COGS = ["mach_seguridad.cogs.security", "mach_seguridad.cogs.moderation", "mach_seguridad.cogs.protection",
-        "mach_seguridad.cogs.logs", "mach_seguridad.cogs.verification"]
+        "mach_seguridad.cogs.logs", "mach_seguridad.cogs.verification",
+        "mach_seguridad.cogs.help"]
 
 
 class UserError(Exception):
