@@ -116,17 +116,26 @@ PAGES: dict[str, tuple[str, str, str]] = {
 
 
 class HelpView(discord.ui.View):
-    def __init__(self, current: str = "inicio") -> None:
+    def __init__(self, owner_id: int, current: str = "inicio") -> None:
         super().__init__(timeout=900)
+        self.owner_id = owner_id
         select = discord.ui.Select(placeholder="Elegí una sección…", options=[
             discord.SelectOption(label=title, value=key, emoji=emoji, default=key == current)
             for key, (emoji, title, _) in PAGES.items()])
         select.callback = self._on_select
         self.add_item(select)
 
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.owner_id:
+            await interaction.response.send_message(
+                embed=ui.error("Este menú es de quien usó el comando. Usá `/ayuda` para abrir el tuyo."),
+                ephemeral=True)
+            return False
+        return True
+
     async def _on_select(self, interaction: discord.Interaction) -> None:
         key = interaction.data["values"][0]
-        await interaction.response.edit_message(embed=page(key), view=HelpView(key))
+        await interaction.response.edit_message(embed=page(key), view=HelpView(self.owner_id, key))
 
 
 def page(key: str) -> discord.Embed:
@@ -138,11 +147,11 @@ def page(key: str) -> discord.Embed:
 class Help(commands.Cog):
     @app_commands.command(name="ayuda", description="Explica todo lo que hace MACH y cómo usarlo")
     async def ayuda(self, interaction: discord.Interaction) -> None:
-        await interaction.response.send_message(embed=page("inicio"), view=HelpView())
+        await interaction.response.send_message(embed=page("inicio"), view=HelpView(interaction.user.id))
 
     @app_commands.command(name="help", description="Guía de MACH (en español)")
     async def help(self, interaction: discord.Interaction) -> None:
-        await interaction.response.send_message(embed=page("inicio"), view=HelpView())
+        await interaction.response.send_message(embed=page("inicio"), view=HelpView(interaction.user.id))
 
 
 async def setup(bot) -> None:
