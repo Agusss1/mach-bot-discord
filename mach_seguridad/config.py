@@ -51,6 +51,7 @@ DEFAULTS: dict[str, Any] = {
     },
     "protected": {"channels": [], "roles": []},
     "alerts": {"role_id": None},
+    "tickets": {"category_id": None, "support_role_id": None, "log_channel_id": None, "counter": 0},
     "protocols": {
         "active": 0,
         "levels": {

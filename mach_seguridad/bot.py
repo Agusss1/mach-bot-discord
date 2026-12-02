@@ -22,9 +22,13 @@ from mach_seguridad.detection.window import WindowCounter
 log = logging.getLogger("mach.seguridad")
 COGS = ["mach_seguridad.cogs.security", "mach_seguridad.cogs.moderation", "mach_seguridad.cogs.protection",
         "mach_seguridad.cogs.logs", "mach_seguridad.cogs.verification",
-        "mach_seguridad.cogs.intel", "mach_seguridad.cogs.dashboard", "mach_seguridad.cogs.help"]
+        "mach_seguridad.cogs.intel", "mach_seguridad.cogs.dashboard", "mach_seguridad.cogs.tickets",
+        "mach_seguridad.cogs.help"]
 DANGEROUS = ("administrator", "manage_guild", "manage_roles", "manage_channels", "manage_webhooks",
              "ban_members", "kick_members", "mention_everyone", "moderate_members")
+
+
+DESCRIPTION = "Sistema avanzado de seguridad y protección para servidores de Discord."
 
 
 class UserError(Exception):
@@ -70,6 +74,13 @@ class MachSecurity(commands.Bot):
 
     async def on_ready(self) -> None:
         log.info("MACH conectado como %s en %d servidores", self.user, len(self.guilds))
+        try:  # descripción pública del bot (perfil y "Acerca de mí")
+            app = await self.application_info()
+            if app.description != DESCRIPTION:
+                await app.edit(description=DESCRIPTION)
+                log.info("Descripción del bot actualizada")
+        except (discord.HTTPException, AttributeError) as exc:
+            log.warning("No pude actualizar la descripción: %s", exc)
 
     async def _on_app_error(self, interaction: discord.Interaction, error: app_commands.AppCommandError) -> None:
         err = getattr(error, "original", error)

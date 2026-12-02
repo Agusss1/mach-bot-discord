@@ -145,7 +145,7 @@ async def test_command_tree(tmp_path):
     names = {p["name"] for p in payloads}
     assert {"seguridad", "confianza", "bloqueo", "panico", "cuarentena-liberar", "advertir", "aislar", "desaislar",
             "expulsar", "banear", "desbanear", "limpiar", "historial", "caso", "verificacion", "ayuda", "help",
-            "panel", "estadisticas", "eventos", "riesgo", "protocolo", "protegidos"} <= names
+            "panel", "estadisticas", "eventos", "riesgo", "protocolo", "protegidos", "ticket"} <= names
     for p in payloads:
         assert len(p["description"]) <= 100
         for o in p.get("options", []):

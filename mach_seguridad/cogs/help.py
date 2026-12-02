@@ -87,6 +87,13 @@ PAGES: dict[str, tuple[str, str, str]] = {
         "(`/eventos tipo:Comandos de admins`).\n\n"
         "`/protegidos canal · rol · ver` · recursos críticos: si alguien sin confianza los borra o toca, "
         "se lo castiga al instante y **se restauran**.")),
+    "tickets": ("🎫", "Tickets de soporte", (
+        "`/ticket panel canal equipo [categoria] [registros]` · publica un menú para abrir tickets "
+        "(Ayuda, Error, Sugerencia, Otro)\n"
+        "Cada ticket es un **canal privado** entre el usuario y el equipo de soporte.\n\n"
+        "`/ticket cerrar [motivo]` o el botón 🔒 · cierra el ticket, guarda la **transcripción** en registros "
+        "y se la manda al usuario por privado\n"
+        "`/ticket agregar usuario` · `/ticket quitar usuario` · sumar o sacar gente del ticket")),
     "verificacion": ("✅", "Verificación", (
         "`/verificacion rol canal` · publica un panel con botón **Verificarme**. Al tocarlo, el usuario responde "
         "una cuenta simple y recibe el rol. Frena bots y cuentas automáticas.\n\n"
